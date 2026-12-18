@@ -1,0 +1,490 @@
+JOZA Bloom API — Endpoint Reference
+====================================
+Base URL: {BASE_URL}/api/v1/   (local: http://127.0.0.1:8000/api/v1/)
+Auth: JWT Bearer token. Header: Authorization: Bearer <access_token>
+Pagination (list endpoints using BaseGenericAPIView, e.g. shop/products/):
+  query params: ?search=<term>  |  ?ordering=<field>  |  ?<filterable_field>=<value>
+  page size = 20 (services/utils/pagination.py)
+
+Auth levels used below:
+  PUBLIC        -> BaseNoAuthViewSet, no token needed
+  AUTHENTICATED -> AuthenticatedGenericAPIView, needs valid JWT (any role)
+  ADMIN         -> AdminGenericAPIView, needs JWT + is_staff/is_superuser
+  SUPER_ADMIN   -> SuperAdminGenericAPIView, needs JWT + user.is_superuser (403 otherwise)
+
+
+------------------------------------------------------------
+ROOT
+------------------------------------------------------------
+GET  /                          PUBLIC
+  -> health check
+  Response: {"message": "JOZA Bloom API — nothing to see here"}
+
+GET  /admin/                    Django admin site (session auth, not JWT)
+
+
+------------------------------------------------------------
+IDENTITY  (/api/v1/identity/)
+------------------------------------------------------------
+
+POST /identity/register/                          PUBLIC
+  Payload:
+  {
+    "first_name": "string (required)",
+    "last_name": "string (required)",
+    "email": "email (required)",
+    "password": "string (required)"
+  }
+  -> creates User + UserProfile (inactive until verified), sends a 6-digit
+     EMAIL_VERIFICATION OTP (15 min expiry) via Celery email.
+  Response (201): {"message": "Account created successfully. Check your email for a verification code."}
+
+POST /identity/email/confirmation/                 PUBLIC
+  Payload:
+  {
+    "otp": "string (required, max 100)"
+  }
+  -> verifies AuthToken(type=email_verification, status=pending), activates the user.
+  Response (200): {"message": "Email verified successfully"}
+
+POST /identity/email/resend/                       PUBLIC
+  Payload:
+  {
+    "email": "email (required)"
+  }
+  -> deletes old email-verification token, issues + sends a new OTP.
+  Response (200): {"message": "OTP sent successfully"}
+  Errors: 404 if email not found; 400 if already verified.
+
+POST /identity/login/                               PUBLIC
+  Payload:
+  {
+    "email": "email (required)",
+    "password": "string (required)"
+  }
+  Response (200):
+  {
+    "token": {"refresh": "<jwt>", "access": "<jwt>"},
+    "user": {
+      "code": "string",
+      "first_name": "string",
+      "last_name": "string",
+      "email": "string",
+      "role": "Customer|Staff|Super_Admin",
+      "is_email_verified": true
+    }
+  }
+
+POST /identity/password/forgot/                     PUBLIC
+  Payload:
+  {
+    "email": "email (required)"
+  }
+  -> issues a RESET_TOKEN OTP (15 min expiry) and emails it.
+  Response (200): {"message": "Password reset OTP sent successfully"}
+  Errors: 404 if email not found.
+
+POST /identity/password/verify-otp/                 PUBLIC
+  Payload:
+  {
+    "otp": "string (required)"
+  }
+  -> verifies RESET_TOKEN, issues a RESET_CONFIRM_TOKEN, deletes the reset OTP.
+  Response (200): {"message": "OTP confirmed successfully", "token": "<reset_confirm_token>"}
+
+POST /identity/password/reset/                      PUBLIC
+  Payload:
+  {
+    "token": "string (required)  <- the RESET_CONFIRM_TOKEN from verify-otp",
+    "password": "string (required, max 100)"
+  }
+  Response (200): {"message": "New password created successfully"}
+
+
+------------------------------------------------------------
+USER  (/api/v1/user/)
+------------------------------------------------------------
+
+GET  /user/profile/                                 AUTHENTICATED
+  Response (200):
+  {
+    "code": "string",
+    "first_name": "string",
+    "last_name": "string",
+    "email": "string",
+    "role": "Customer|Staff|Super_Admin",
+    "is_email_verified": true
+  }
+
+PATCH /user/profile/                                AUTHENTICATED
+  Payload (all optional):
+  {
+    "first_name": "string",
+    "last_name": "string"
+  }
+  Response (200): same shape as GET
+
+
+------------------------------------------------------------
+SALON  (/api/v1/salon/)
+------------------------------------------------------------
+
+GET  /salon/categories/                             PUBLIC
+  Response: [ {"id", "key", "title", "description", "icon"}, ... ]
+
+GET  /salon/hair-subcategories/                     PUBLIC
+  Response: [ {"id", "name"}, ... ]
+
+GET  /salon/professionals/                          PUBLIC
+  Response: [ {"id", "name", "role", "image", "bio"}, ... ]
+
+GET  /salon/price-list/                             PUBLIC
+  Response: [ {"id", "category", "service", "price"}, ... ]
+
+POST /salon/bookings/                               PUBLIC
+  Payload:
+  {
+    "customer_name": "string (required, max 150)",
+    "customer_email": "email (required)",
+    "customer_phone": "string (optional, max 30)",
+    "category": "string (required) <- ServiceCategory.key, e.g. 'hair'",
+    "professional": "int (optional) <- Professional id",
+    "date": "YYYY-MM-DD (required)",
+    "time": "HH:MM:SS (required)",
+    "notes": "string (optional)"
+  }
+  Response (201):
+  {
+    "message": "Appointment requested successfully",
+    "booking": {
+      "code", "customer_name", "customer_email", "customer_phone",
+      "category", "professional", "date", "time", "status", "created_at"
+    }
+  }
+  status enum: pending | confirmed | cancelled | completed
+
+GET  /salon/admin/bookings/                         SUPER_ADMIN (JWT + user.is_superuser)
+  Query params: ?status=  &  ?category=<category-slug>  &  ?date=YYYY-MM-DD  &  ?search=  &  ?ordering=  (paginated)
+  Response (paginated):
+  {
+    "total": N, "total_pages": N, "page": 1, "limit": 20,
+    "results": [
+      {"id", "code", "customer_name", "customer_email", "customer_phone",
+       "category", "professional", "date", "time", "notes", "status",
+       "created_at", "updated_at"}, ...
+    ]
+  }
+  Errors: 401 if no/invalid token; 403 if authenticated but not a superuser.
+
+GET  /salon/admin/categories/                       SUPER_ADMIN
+  Query params: ?is_active=  &  ?search=  &  ?ordering=  (paginated)
+  Response: {"total","total_pages","page","limit","results": [ {"id","key","title","description","icon","order","is_active","created_at","updated_at"}, ... ]}
+  -> returns ALL categories regardless of is_active (unlike the public /salon/categories/ list).
+
+POST /salon/admin/categories/                       SUPER_ADMIN
+  Payload:
+  {
+    "key": "slug (required, max 60) <- must be unique, e.g. 'lashes'",
+    "title": "string (required, max 120)",
+    "description": "string (optional, max 255)",
+    "icon": "string (optional, max 60) <- lucide-react icon name, e.g. 'scissors'",
+    "order": "int (optional, default 0)",
+    "is_active": "bool (optional, default true)"
+  }
+  Response (201): {"message": "Service category created successfully", "category": {...same shape as list...}}
+
+PATCH /salon/admin/categories/<id>/                 SUPER_ADMIN
+  Payload: any subset of the POST fields above.
+  Response (200): {"message": "Service category updated successfully", "category": {...}}
+
+DELETE /salon/admin/categories/<id>/                SUPER_ADMIN
+  Response: 204 No Content
+
+GET  /salon/admin/price-list/                       SUPER_ADMIN
+  Query params: ?is_active=  &  ?search=  &  ?ordering=  (paginated)
+  Response: {"total","total_pages","page","limit","results": [ {"id","category","category_key","service","price","order","is_active","created_at","updated_at"}, ... ]}
+  -> returns ALL price list items regardless of is_active (unlike the public /salon/price-list/ list).
+
+POST /salon/admin/price-list/                       SUPER_ADMIN
+  Payload:
+  {
+    "category": "string (required) <- ServiceCategory.key, e.g. 'hair'",
+    "service": "string (required, max 150)",
+    "price": "decimal (required)",
+    "order": "int (optional, default 0)",
+    "is_active": "bool (optional, default true)"
+  }
+  Response (201): {"message": "Price list item created successfully", "item": {...same shape as list...}}
+
+PATCH /salon/admin/price-list/<id>/                 SUPER_ADMIN
+  Payload: any subset of the POST fields above.
+  Response (200): {"message": "Price list item updated successfully", "item": {...}}
+
+DELETE /salon/admin/price-list/<id>/                SUPER_ADMIN
+  Response: 204 No Content
+
+
+------------------------------------------------------------
+SHOP  (/api/v1/shop/)
+------------------------------------------------------------
+
+GET  /shop/categories/                              PUBLIC
+  Response: [ {"id", "name", "slug"}, ... ]
+
+GET  /shop/products/                                PUBLIC
+  Query params: ?category=<category-slug>  &  ?search=  &  ?ordering=  (paginated)
+  Response (paginated): [ {"slug", "name", "category", "price", "badge", "image", "in_stock"}, ... ]
+
+GET  /shop/products/<slug>/                         PUBLIC
+  Response: {"slug", "name", "category", "price", "badge", "image", "description", "features", "in_stock"}
+  Errors: 404 if not found
+
+GET  /shop/admin/products/                          SUPER_ADMIN
+  Query params: ?category=<slug>  &  ?in_stock=  &  ?is_active=  &  ?search=  &  ?ordering=  (paginated)
+  Response: {"total","total_pages","page","limit","results": [ {"id","slug","name","category","price","badge","image","description","features","in_stock","is_active","created_at","updated_at"}, ... ]}
+  -> returns ALL products regardless of is_active (unlike the public /shop/products/ list).
+
+POST /shop/admin/products/                          SUPER_ADMIN
+  Payload:
+  {
+    "name": "string (required, max 200)",
+    "category": "string (required) <- Category.slug",
+    "price": "decimal (required)",
+    "badge": "string (optional, max 60) e.g. 'Best seller', 'New'",
+    "image": "string (optional) <- absolute image URL, e.g. hosted on Cloudinary/S3/Unsplash",
+    "description": "string (optional)",
+    "features": ["string", ...] (optional list of bullet points),
+    "in_stock": "bool (optional, default true)",
+    "is_active": "bool (optional, default true)"
+  }
+  -> slug is auto-generated from `name` (slugified, de-duplicated if needed).
+  Response (201):
+  {
+    "message": "Product created successfully",
+    "product": {"id","slug","name","category","price","badge","image","description","features","in_stock","is_active","created_at","updated_at"}
+  }
+
+POST /shop/orders/                                  PUBLIC (guest checkout; attaches to logged-in user if a valid Bearer token is sent)
+  Payload:
+  {
+    "customer_name": "string (required, max 150)",
+    "customer_email": "email (required)",
+    "customer_phone": "string (optional, max 30)",
+    "shipping_address": "string (optional)",
+    "items": [
+      {"slug": "product-slug (required)", "quantity": "int (required, min 1)"},
+      ...
+    ]
+  }
+  Response (201):
+  {
+    "code", "customer_name", "customer_email", "subtotal", "total", "status",
+    "items": [ {"product", "quantity", "unit_price", "line_total"}, ... ],
+    "created_at"
+  }
+  status enum: pending | paid | fulfilled | cancelled | failed
+  Errors: 400 if a product slug doesn't exist or is out of stock
+  Response also includes "payment": {"paypal_order_id", "approve_url"} — send the browser
+  to approve_url. Order stays "pending" until payment is captured.
+
+POST /shop/orders/verify-payment/                   PUBLIC
+  Body: {"order_code", "paypal_order_id"}  (paypal_order_id = PayPal's ?token= on return)
+  Captures the PayPal payment and returns the Order (status paid | pending | failed).
+  404 if the order code and PayPal order id don't belong together.
+
+POST /shop/paypal-webhook/                          PUBLIC (PayPal-signed)
+  Events: CHECKOUT.ORDER.APPROVED, PAYMENT.CAPTURE.COMPLETED / DENIED / DECLINED.
+  400 if PayPal's signature check fails.
+
+GET  /shop/orders/mine/                             AUTHENTICATED
+  Response (paginated list of Order, same shape as above minus wrapping message)
+
+GET  /shop/orders/<code>/                           PUBLIC
+  -> lookup an order by its generated code (e.g. ORD...), for guest order tracking.
+  Response: same Order shape as POST /shop/orders/
+  Errors: 404 if not found
+
+
+------------------------------------------------------------
+ACADEMY  (/api/v1/academy/)
+------------------------------------------------------------
+
+GET  /academy/courses/                              PUBLIC
+  Response (paginated): [
+    {"code", "title", "type", "level", "description", "educator",
+     "date", "location", "duration", "price", "requirements", "image"}, ...
+  ]
+
+GET  /academy/courses/<code>/                       PUBLIC
+  Response: same Course shape as above (single object)
+  Errors: 404 if not found
+
+GET  /academy/educators/                            PUBLIC
+  Response: [ {"id", "name", "speciality", "image", "bio"}, ... ]
+
+GET  /academy/admin/courses/                        SUPER_ADMIN
+  Query params: ?type=  &  ?level=  &  ?is_active=  &  ?search=  &  ?ordering=  (paginated)
+  Response: {"total","total_pages","page","limit","results": [ {"id","code","title","type","level","description","educator","date","location","duration","price","requirements","image","is_active","created_at","updated_at"}, ... ]}
+  -> returns ALL courses regardless of is_active (unlike the public /academy/courses/ list).
+
+POST /academy/admin/courses/                        SUPER_ADMIN
+  Payload:
+  {
+    "title": "string (required, max 200)",
+    "type": "string (required, max 60) e.g. 'Workshop', 'Masterclass', 'Programme'",
+    "level": "string (optional, max 60) e.g. 'Beginner', 'Advanced'",
+    "description": "string (optional)",
+    "educator": "int (optional) <- Educator id",
+    "date": "YYYY-MM-DD (optional)",
+    "location": "string (optional, max 200)",
+    "duration": "string (optional, max 100) e.g. '2 days', '4 weeks'",
+    "price": "decimal (required)",
+    "requirements": "string (optional)",
+    "image": "string (optional) <- absolute image URL, e.g. hosted on Cloudinary/S3/Unsplash",
+    "is_active": "bool (optional, default true)"
+  }
+  Response (201):
+  {
+    "message": "Course created successfully",
+    "course": {"id","code","title","type","level","description","educator","date","location","duration","price","requirements","image","is_active","created_at","updated_at"}
+  }
+
+POST /academy/enrolments/                           PUBLIC
+  Payload:
+  {
+    "course": "string (required) <- Course.code, e.g. 'CRSXXXXX'",
+    "full_name": "string (required, max 150)",
+    "email": "email (required)",
+    "phone": "string (optional, max 30)"
+  }
+  Response (201): {"code", "course", "full_name", "email", "phone", "created_at"}
+
+
+------------------------------------------------------------
+EVENTS  (/api/v1/events/)
+------------------------------------------------------------
+
+GET  /events/upcoming/                              PUBLIC
+  -> Events with status in (confirmed, planned)
+GET  /events/past/                                  PUBLIC
+  -> Events with status = past
+GET  /events/concepts/                              PUBLIC
+  -> Events with status = concept
+
+  All three return the same shape:
+  [ {"code", "title", "description", "status", "date", "location", "image"}, ... ]
+  status enum: confirmed | planned | past | concept
+
+GET  /events/admin/events/                          SUPER_ADMIN
+  Query params: ?status=  &  ?is_active=  &  ?search=  &  ?ordering=  (paginated)
+  Response: {"total","total_pages","page","limit","results": [ {"id","code","title","description","status","date","location","image","is_active","created_at","updated_at"}, ... ]}
+  -> returns ALL events regardless of status/is_active (unlike the public upcoming/past/concepts endpoints).
+
+POST /events/admin/events/                          SUPER_ADMIN
+  Payload:
+  {
+    "title": "string (required, max 200)",
+    "description": "string (optional)",
+    "status": "confirmed|planned|past|concept (optional, default 'concept')",
+    "date": "free text (optional, max 100) e.g. '22 Mar 2027' or 'Summer 2027 (date TBC)'",
+    "location": "string (optional, max 200)",
+    "image": "string (optional) <- absolute image URL, e.g. hosted on Cloudinary/S3/Unsplash",
+    "is_active": "bool (optional, default true)"
+  }
+  Response (201):
+  {
+    "message": "Event created successfully",
+    "event": {"id","code","title","description","status","date","location","image","is_active","created_at","updated_at"}
+  }
+
+
+------------------------------------------------------------
+JOURNAL  (/api/v1/journal/)
+------------------------------------------------------------
+
+GET  /journal/articles/                             PUBLIC
+  Response (paginated): [ {"slug", "title", "excerpt", "image", "published_at"}, ... ]
+
+GET  /journal/articles/<slug>/                      PUBLIC
+  Response: {"slug", "title", "excerpt", "content", "image", "published_at"}
+  Errors: 404 if not found
+
+
+------------------------------------------------------------
+CAREERS  (/api/v1/careers/)
+------------------------------------------------------------
+
+GET  /careers/vacancies/                            PUBLIC
+  -> only active vacancies with closing_date >= today
+  Response: [ {"id", "title", "location", "hours", "description", "closing_date"}, ... ]
+
+POST /careers/applications/                         PUBLIC
+  Content-Type: multipart/form-data (because of the `cv` file field)
+  Payload (form fields):
+  {
+    "vacancy": "int (required) <- Vacancy id",
+    "full_name": "string (required, max 150)",
+    "email": "email (required)",
+    "phone": "string (optional, max 30)",
+    "cv": "file (required)",
+    "cover_note": "string (optional)"
+  }
+  Response (201):
+  {
+    "message": "Application submitted successfully",
+    "application": {"id", "vacancy", "full_name", "email", "phone", "created_at"}
+  }
+
+
+------------------------------------------------------------
+CONTACT  (/api/v1/contact/)
+------------------------------------------------------------
+
+POST /contact/messages/                             PUBLIC
+  Payload:
+  {
+    "full_name": "string (required, max 150)",
+    "email": "email (required)",
+    "subject": "string (optional, max 200)",
+    "message": "string (required)"
+  }
+  Response (201):
+  {
+    "message": "Thank you — your message has been sent.",
+    "contact": {"id","full_name","email","subject","message","is_read","created_at"}
+  }
+
+GET  /contact/admin/messages/                       SUPER_ADMIN
+  Query params: ?is_read=true|false  &  ?search=  &  ?ordering=  (paginated)
+  Response (paginated):
+  {
+    "total": N, "total_pages": N, "page": 1, "limit": 20,
+    "results": [ {"id","full_name","email","subject","message","is_read","created_at"}, ... ]
+  }
+
+
+------------------------------------------------------------
+NOTES
+------------------------------------------------------------
+- SUPER_ADMIN endpoints so far:
+    GET                                       /salon/admin/bookings/
+    GET  / POST / PATCH<id> / DELETE<id>      /salon/admin/categories/
+    GET  / POST / PATCH<id> / DELETE<id>      /salon/admin/price-list/
+    GET  / POST / PATCH<id> / DELETE<id>      /events/admin/events/
+    GET  / POST / PATCH<id> / DELETE<id>      /shop/admin/products/
+    GET  / POST / PATCH<id> / DELETE<id>      /academy/admin/courses/
+    GET  / PATCH<id>                          /contact/admin/messages/
+  (PATCH/DELETE on the detail routes use the same path with /<id>/ appended,
+  e.g. PATCH /shop/admin/products/14/.)
+  Still Django Admin (/admin/) only — no API yet: hair subcategories,
+  professionals, educators, vacancies, journal articles.
+- Error response shapes (services/custom_errors.py):
+  - Serializer/field validation (DRFValidationError, from validate_serializer_data):
+    HTTP 400  {"errors": {"field_name": "error message", ...}}
+  - Business-rule errors (ValidationError, e.g. out-of-stock product):
+    HTTP 400  {"message": "..."}
+  - Not-found errors (ObjectNotFoundException):
+    HTTP 404  {"message": "..."}
+  - Unauthenticated request to an AUTHENTICATED/ADMIN endpoint:
+    HTTP 401  {"detail": "Authentication credentials were not provided."}
+- Payment: PayPal Checkout — see "Payments (PayPal)" in the backend README.

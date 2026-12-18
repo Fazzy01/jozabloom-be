@@ -1,0 +1,10 @@
+.idea/*
+media/*
+*__pycache__*
+*.log
+.env
+.pytest_cache
+temp_dir
+venv
+db.sqlite3
+staticfiles/
