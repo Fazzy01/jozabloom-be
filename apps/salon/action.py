@@ -16,10 +16,10 @@ def create_booking(data):
 
 
 def _send_booking_confirmation(booking):
-    from apps.user.tasks import send_email_task
+    from apps.user.tasks import queue_email
 
     try:
-        send_email_task.delay(
+        queue_email(
             to=booking.customer_email,
             subject="Your JOZA Bloom appointment request",
             template=EmailTemplateEnum.BOOKING_CONFIRMATION,

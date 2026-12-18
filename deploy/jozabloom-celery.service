@@ -1,0 +1,14 @@
+[Unit]
+Description=JOZA Bloom email worker (Celery)
+After=network.target redis-server.service
+
+[Service]
+User=jozabloom
+Group=jozabloom
+WorkingDirectory=/srv/jozabloom/be
+ExecStart=/srv/jozabloom/be/venv/bin/celery -A config worker -l info --concurrency 2
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

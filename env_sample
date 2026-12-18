@@ -3,6 +3,8 @@ BASE_URL='http://127.0.0.1:8000'
 FRONTEND_URL='http://localhost:5173'
 
 SECRET_KEY=change-me-in-local-env
+# DEBUG=1 for local development only. With DEBUG=0 HTTPS redirects, secure cookies and HSTS
+# switch on automatically (see config/settings.py).
 DEBUG=1
 
 DB_NAME=joza_bloom_db
@@ -15,6 +17,8 @@ ALLOWED_HOSTS="*;"
 CORS_ALLOWED_ORIGINS="http://localhost:5173;http://127.0.0.1:5173"
 CSRF_TRUSTED_ORIGINS="http://localhost:5173;http://127.0.0.1:5173"
 
+REDIS_HOST=localhost
+REDIS_PORT=6379
 REDIS_PASSWORD=redispass
 
 EMAIL_USER=

@@ -77,10 +77,10 @@ def create_order(customer_data, cart_items, user=None):
 
 
 def _send_order_confirmation(order):
-    from apps.user.tasks import send_email_task
+    from apps.user.tasks import queue_email
 
     try:
-        send_email_task.delay(
+        queue_email(
             to=order.customer_email,
             subject="Your JOZA Bloom order confirmation",
             template=EmailTemplateEnum.ORDER_CONFIRMATION,

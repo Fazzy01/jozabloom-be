@@ -15,9 +15,14 @@ APP_NAME = config("APP_NAME")
 BASE_URL = config("BASE_URL")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = config("DEBUG", default=True, cast=bool)
+DEBUG = config("DEBUG", default=False, cast=bool)
 
-ALLOWED_HOSTS = config("ALLOWED_HOSTS").split(";")
+
+def _split(value):
+    return [item.strip() for item in value.split(";") if item.strip()]
+
+
+ALLOWED_HOSTS = _split(config("ALLOWED_HOSTS"))
 
 # Application definition
 
@@ -162,11 +167,17 @@ LOGGING = {
             "formatter": "standard",
             "maxBytes": 104857600,
         },
+        # Console too, so journald / Cloud Logging pick logs up on the server.
+        "console": {
+            "level": "INFO",
+            "class": "logging.StreamHandler",
+            "formatter": "standard",
+        },
         # @BashInsert(LOG_HANDLER)
     },
     "loggers": {
         "default": {
-            "handlers": ["handler_default"],
+            "handlers": ["handler_default", "console"],
             "level": "INFO",
             "propagate": True,
         },
@@ -211,17 +222,40 @@ CORS_ALLOW_HEADERS = list(default_headers)
 CORS_ALLOW_CREDENTIALS = True
 CORS_ORIGIN_ALLOW_ALL = False
 
-CORS_ALLOWED_ORIGINS = config("CORS_ALLOWED_ORIGINS").split(";")
-CSRF_TRUSTED_ORIGINS = config("CSRF_TRUSTED_ORIGINS").split(";")
+CORS_ALLOWED_ORIGINS = _split(config("CORS_ALLOWED_ORIGINS"))
+CSRF_TRUSTED_ORIGINS = _split(config("CSRF_TRUSTED_ORIGINS"))
 CSRF_COOKIE_HTTPONLY = True
 SESSION_COOKIE_HTTPONLY = True
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5242880
-os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
+if DEBUG:
+    # Dev convenience only — Django refuses this in production (async.E001).
+    os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
+
+# PRODUCTION SECURITY — on automatically whenever DEBUG is off. The app sits behind Nginx,
+# which terminates HTTPS and passes X-Forwarded-Proto.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = config("SECURE_SSL_REDIRECT", default=True, cast=bool)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Start HSTS short; raise to 31536000 (1 year) once HTTPS is confirmed working everywhere.
+    SECURE_HSTS_SECONDS = config("SECURE_HSTS_SECONDS", default=3600, cast=int)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = config("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False, cast=bool)
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    X_FRAME_OPTIONS = "DENY"
 
 # CELERY CONFIGURATION
-CELERY_BROKER_URL = f"redis://:{config('REDIS_PASSWORD', default='')}@localhost:6379/0"
-CELERY_RESULT_BACKEND = f"redis://:{config('REDIS_PASSWORD', default='')}@localhost:6379/1"
+REDIS_HOST = config("REDIS_HOST", default="localhost")
+REDIS_PORT = config("REDIS_PORT", default=6379, cast=int)
+_REDIS_PASSWORD = config("REDIS_PASSWORD", default="")
+_REDIS_AUTH = f":{_REDIS_PASSWORD}@" if _REDIS_PASSWORD else ""
+CELERY_BROKER_URL = f"redis://{_REDIS_AUTH}{REDIS_HOST}:{REDIS_PORT}/0"
+CELERY_RESULT_BACKEND = f"redis://{_REDIS_AUTH}{REDIS_HOST}:{REDIS_PORT}/1"
+# Fail fast when Redis is down so queue_email() falls back to sending directly instead of
+# holding the customer's request.
+CELERY_BROKER_CONNECTION_TIMEOUT = 3
+CELERY_TASK_PUBLISH_RETRY_POLICY = {"max_retries": 1, "interval_start": 0, "interval_step": 0.5, "interval_max": 1}
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"

@@ -37,10 +37,10 @@ def registration_validation(data: dict, validate_password=True) -> dict:
 
 
 def send_email_otp_verification(user, otp):
-    from apps.user.tasks import send_email_task
+    from apps.user.tasks import queue_email
 
     try:
-        send_email_task.delay(
+        queue_email(
             to=f"{user.email}",
             subject="Email Verification OTP",
             template=EmailTemplateEnum.EMAIL_VERIFICATION,
@@ -57,10 +57,10 @@ def send_email_otp_verification(user, otp):
 
 
 def send_password_reset_otp(user, otp):
-    from apps.user.tasks import send_email_task
+    from apps.user.tasks import queue_email
 
     try:
-        send_email_task.delay(
+        queue_email(
             to=f"{user.email}",
             subject="Password Reset OTP",
             template=EmailTemplateEnum.PASSWORD_RESET_OTP,

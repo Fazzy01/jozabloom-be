@@ -63,8 +63,15 @@ request. That needs Redis running locally:
 celery -A config worker -l info
 ```
 
-If Redis isn't running, email sending fails silently and is logged — it will **not** break
-registration/booking/checkout requests.
+If Redis isn't reachable, `queue_email()` (`apps/user/tasks.py`) sends the email directly in
+the request instead (a few seconds slower), so OTPs and confirmations are never dropped.
+Failures are logged and never break registration/booking/checkout requests.
+
+## Deployment
+
+Production runs on one Google Cloud VM (Nginx, Gunicorn, PostgreSQL, Redis, Celery). Step by
+step: [deploy/DEPLOY.md](deploy/DEPLOY.md). With `DEBUG=0`, HTTPS redirects, secure cookies and
+HSTS switch on automatically.
 
 ## Payments (PayPal)
 

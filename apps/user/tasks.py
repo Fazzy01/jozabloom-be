@@ -24,3 +24,19 @@ def send_email_task(to, subject, template, context, reply_to=None, files=None, l
     except Exception as ex:
         logger.error(traceback.format_exc())
         return {"code": 400, "message": str(ex)}
+
+
+def queue_email(**kwargs):
+    """
+    Queues send_email_task on Celery. If the broker (Redis) can't be reached, sends the email
+    right away in this process instead, so OTPs and confirmations are never silently dropped.
+    Takes the same keyword arguments as send_email_task.
+    """
+    try:
+        return send_email_task.delay(**kwargs)
+    except Exception as ex:
+        logger.warning(f"Email queue unavailable ({ex}) — sending '{kwargs.get('subject')}' directly")
+        result = send_email_task(**kwargs)
+        if result.get("code") != 200:
+            raise RuntimeError(result.get("message"))
+        return result
