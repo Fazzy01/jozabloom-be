@@ -1,8 +1,10 @@
+import io
 import uuid
 
+from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.utils import timezone
-from PIL import Image
+from PIL import Image, ImageOps
 from rest_framework import status
 
 from apps.user.action import update_user_profile
@@ -34,7 +36,20 @@ class AdminImageUploadView(SuperAdminGenericAPIView):
     """
 
     MAX_BYTES = 5 * 1024 * 1024
+    MAX_SIDE = 2000  # px: plenty for a full-width hero; larger photos are scaled down
     FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp", "GIF": "gif"}
+
+    def _normalise(self, upload, fmt):
+        """Turn phone photos upright, scale huge ones down and drop their metadata (GPS etc.)."""
+        with Image.open(upload) as img:
+            img = ImageOps.exif_transpose(img)
+            img.thumbnail((self.MAX_SIDE, self.MAX_SIDE))
+            if fmt == "JPEG" and img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            out = io.BytesIO()
+            options = {"quality": 85, "optimize": True} if fmt in ("JPEG", "WEBP") else {"optimize": True}
+            img.save(out, format=fmt, **options)
+        return ContentFile(out.getvalue())
 
     def post(self, request, *args, **kwargs):
         upload = request.FILES.get("image")
@@ -54,8 +69,9 @@ class AdminImageUploadView(SuperAdminGenericAPIView):
             raise ValidationError("Upload a JPG, PNG, WebP or GIF image.")
 
         upload.seek(0)
+        content = upload if fmt == "GIF" else self._normalise(upload, fmt)
         path = default_storage.save(
-            f"uploads/{timezone.now():%Y/%m}/{uuid.uuid4().hex}.{self.FORMATS[fmt]}", upload
+            f"uploads/{timezone.now():%Y/%m}/{uuid.uuid4().hex}.{self.FORMATS[fmt]}", content
         )
         return self.generic_response(
             {"url": request.build_absolute_uri(default_storage.url(path))}, status_code=status.HTTP_201_CREATED

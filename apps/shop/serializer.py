@@ -115,6 +115,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "total",
             "status",
             "payment_method",
+            "paypal_capture_id",
             "items",
             "created_at",
         ]

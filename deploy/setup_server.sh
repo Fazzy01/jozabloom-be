@@ -111,6 +111,12 @@ cp "$APP_DIR/be/deploy/jozabloom-celery.service" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable jozabloom-api jozabloom-celery
 
+echo "==> Daily cleanup of unused uploaded images"
+cat > /etc/cron.d/jozabloom-cleanup-uploads <<EOF
+30 3 * * * $APP_USER cd $APP_DIR/be && venv/bin/python manage.py cleanup_uploads >> /var/log/jozabloom/cleanup_uploads.log 2>&1
+EOF
+mkdir -p /var/log/jozabloom && chown "$APP_USER" /var/log/jozabloom
+
 cat <<EOF
 
 Setup finished. Next (see deploy/DEPLOY.md):

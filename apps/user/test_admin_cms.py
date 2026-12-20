@@ -226,3 +226,67 @@ def test_booking_links_chosen_professional(admin):
     )
     assert r.status_code == 201, r.data
     assert Booking.objects.get().professional == pro
+
+
+def _upload(admin, size=(4, 4)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, "red").save(buf, format="JPEG")
+    r = admin.post(
+        f"{API}/user/admin/uploads/",
+        {"image": SimpleUploadedFile("p.jpg", buf.getvalue(), content_type="image/jpeg")},
+        format="multipart",
+    )
+    assert r.status_code == 201, r.data
+    return r.data["url"]
+
+
+def _stored(url, settings):
+    from services.utils.uploads import upload_path
+
+    return (settings.MEDIA_ROOT / upload_path(url)).exists()
+
+
+def test_large_uploads_are_scaled_down(admin, settings):
+    from services.utils.uploads import upload_path
+
+    url = _upload(admin, size=(4000, 1000))
+    with Image.open(settings.MEDIA_ROOT / upload_path(url)) as img:
+        assert img.size == (2000, 500)
+
+
+def test_replaced_or_deleted_images_are_removed_from_disk(admin, settings, django_capture_on_commit_callbacks):
+    category = Category.objects.create(name="Hair", slug="hair")
+    first, second = _upload(admin), _upload(admin)
+    product = Product.objects.create(name="Wig", slug="wig", category=category, price=Decimal("10"), image=first)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        product.image = second
+        product.save()
+    assert not _stored(first, settings) and _stored(second, settings)
+
+    # Still used by another record: kept.
+    other = Product.objects.create(name="Wig 2", slug="wig-2", category=category, price=Decimal("10"), image=second)
+    with django_capture_on_commit_callbacks(execute=True):
+        product.delete()
+    assert _stored(second, settings)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        other.delete()
+    assert not _stored(second, settings)
+
+    # Links to other sites are never touched.
+    with django_capture_on_commit_callbacks(execute=True):
+        Product.objects.create(
+            name="Ext", slug="ext", category=category, price=Decimal("1"), image="https://cdn.example.com/a.jpg"
+        ).delete()
+
+
+def test_cleanup_command_removes_only_unused_old_uploads(admin, settings):
+    from django.core.management import call_command
+
+    category = Category.objects.create(name="Hair", slug="hair")
+    used, unused = _upload(admin), _upload(admin)
+    Product.objects.create(name="Wig", slug="wig", category=category, price=Decimal("10"), image=used)
+
+    call_command("cleanup_uploads", min_age_hours=0, stdout=io.StringIO())
+    assert _stored(used, settings) and not _stored(unused, settings)
