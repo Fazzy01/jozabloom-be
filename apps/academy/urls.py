@@ -1,6 +1,8 @@
 from django.urls import path
 
 from apps.academy.views import (
+    AdminEducatorDetailView,
+    AdminEducatorListView,
     AdminCourseDetailView,
     AdminCourseListCreateView,
     CourseDetailView,
@@ -16,4 +18,6 @@ urlpatterns = [
     path("enrolments/", EnrolmentCreateView.as_view()),
     path("admin/courses/", AdminCourseListCreateView.as_view()),
     path("admin/courses/<int:pk>/", AdminCourseDetailView.as_view()),
+    path("admin/educators/", AdminEducatorListView.as_view()),
+    path("admin/educators/<int:pk>/", AdminEducatorDetailView.as_view()),
 ]

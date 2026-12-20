@@ -1,3 +1,4 @@
+from services.utils.admin_crud import admin_crud_views
 import logging
 
 import django_filters
@@ -15,7 +16,7 @@ from apps.shop.action import (
     update_product,
 )
 from apps.shop.enums import OrderStatusEnum
-from apps.shop.models import Order, Product
+from apps.shop.models import Category, Order, Product
 from apps.shop.selector import (
     filter_categories,
     filter_orders_by_user,
@@ -24,10 +25,12 @@ from apps.shop.selector import (
     select_product_by_slug,
 )
 from apps.shop.serializer import (
+    CategoryAdminSerializer,
     CategorySerializer,
     OrderAdminSerializer,
     OrderCreateSerializer,
     OrderSerializer,
+    OrderStatusUpdateSerializer,
     ProductAdminSerializer,
     ProductCreateSerializer,
     ProductDetailSerializer,
@@ -231,3 +234,34 @@ class AdminOrderListView(SuperAdminGenericAPIView):
 
     def get(self, request, *args, **kwargs):
         return self.list(request, *args, **kwargs)
+
+
+AdminCategoryListView, AdminCategoryDetailView = admin_crud_views(
+    queryset=Category.objects.order_by("order", "name"),
+    serializer=CategoryAdminSerializer,
+    label="Category",
+    filterset_fields=["is_active"],
+    search_fields=["name"],
+)
+
+
+class AdminOrderStatusView(SuperAdminGenericAPIView):
+    """Admin marks a paid order fulfilled (shipped), or cancels an order."""
+
+    serializer_class = OrderStatusUpdateSerializer
+
+    def get_queryset(self):
+        return Order.objects.all()
+
+    def patch(self, request, *args, **kwargs):
+        order = self.get_object()
+        new_status = self.validate_serializer_data(self.serializer_class)["status"]
+        if new_status == OrderStatusEnum.FULFILLED and order.status != OrderStatusEnum.PAID:
+            raise ValidationError("Only paid orders can be marked as fulfilled.")
+        if order.status == OrderStatusEnum.FULFILLED and new_status == OrderStatusEnum.CANCELLED:
+            raise ValidationError("This order has already been fulfilled.")
+        order.status = new_status
+        order.save(update_fields=["status", "updated_at"])
+        return self.generic_response(
+            {"message": f"Order marked as {new_status}", "order": OrderAdminSerializer(order).data}
+        )

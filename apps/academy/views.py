@@ -1,3 +1,6 @@
+from apps.academy.models import Educator
+from apps.academy.serializer import EducatorAdminSerializer
+from services.utils.admin_crud import admin_crud_views
 from rest_framework import status
 
 from apps.academy.action import create_enrolment, delete_course, update_course
@@ -95,3 +98,12 @@ class EnrolmentCreateView(BaseNoAuthViewSet):
             },
             status_code=status.HTTP_201_CREATED,
         )
+
+
+AdminEducatorListView, AdminEducatorDetailView = admin_crud_views(
+    queryset=Educator.objects.order_by("order", "name"),
+    serializer=EducatorAdminSerializer,
+    label="Educator",
+    filterset_fields=["is_active"],
+    search_fields=["name", "speciality"],
+)

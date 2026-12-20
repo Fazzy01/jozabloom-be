@@ -4,6 +4,20 @@ One Compute Engine VM runs everything: Nginx (website + HTTPS), Gunicorn (API), 
 Redis and the Celery email worker. Domains below assume `jozabloom.com` (website) and
 `api.jozabloom.com` (API) — change them in `nginx-jozabloom.conf` and `.env` if different.
 
+## How production is actually set up
+
+The client's Google Cloud organisation forbids public IPs on VMs (`compute.vmExternalIpAccess`),
+so the live setup differs from steps 1 and 6 below:
+
+- VM `jozabloom` (europe-west2-b) has **no public IP**. Admin access: `gcloud compute ssh jozabloom
+  --zone=europe-west2-b --tunnel-through-iap`.
+- Outbound internet (apt, GitHub, PayPal, SMTP) goes through Cloud NAT `jozabloom-nat`.
+- Visitors reach it through a **global external HTTPS load balancer** (`jozabloom-lb-ip`) with a
+  Google-managed certificate for jozabloom.com, www.jozabloom.com and api.jozabloom.com — no certbot.
+  Port 80 on the load balancer redirects to HTTPS. Health check: `GET /healthz` on the VM.
+- DNS (cPanel → Zone Editor): `A` records for `jozabloom.com`, `www` and `api` → the load balancer IP.
+  Leave MX / mail records untouched.
+
 ## 1. Create the VM (once)
 
 Use the client's project, not a personal one:

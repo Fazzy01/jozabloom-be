@@ -146,3 +146,19 @@ class BookingAdminSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+
+class ProfessionalAdminSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Professional
+        fields = ["id", "name", "role", "image", "bio", "order", "is_active"]
+
+
+class BookingStatusUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["pending", "confirmed", "cancelled", "completed"])
+
+
+class HairSubcategoryAdminSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = HairSubcategory
+        fields = ["id", "name", "order", "is_active"]

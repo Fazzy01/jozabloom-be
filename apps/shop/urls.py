@@ -1,6 +1,9 @@
 from django.urls import path
 
 from apps.shop.views import (
+    AdminCategoryDetailView,
+    AdminCategoryListView,
+    AdminOrderStatusView,
     AdminOrderListView,
     AdminProductDetailView,
     AdminProductListCreateView,
@@ -26,4 +29,7 @@ urlpatterns = [
     path("admin/products/", AdminProductListCreateView.as_view()),
     path("admin/products/<int:pk>/", AdminProductDetailView.as_view()),
     path("admin/orders/", AdminOrderListView.as_view()),
+    path("admin/orders/<int:pk>/", AdminOrderStatusView.as_view()),
+    path("admin/categories/", AdminCategoryListView.as_view()),
+    path("admin/categories/<int:pk>/", AdminCategoryDetailView.as_view()),
 ]

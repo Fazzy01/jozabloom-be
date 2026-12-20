@@ -1,5 +1,6 @@
 from apps.journal.models import Article
-from apps.journal.serializer import ArticleDetailSerializer, ArticleListSerializer
+from apps.journal.serializer import ArticleAdminSerializer, ArticleDetailSerializer, ArticleListSerializer
+from services.utils.admin_crud import admin_crud_views
 from services.custom_errors import ObjectNotFoundException
 from services.utils.base import BaseNoAuthViewSet
 
@@ -20,3 +21,12 @@ class ArticleDetailView(BaseNoAuthViewSet):
         if not article:
             raise ObjectNotFoundException("Article not found")
         return self.generic_response(self.serializer_class(article).data)
+
+
+AdminArticleListView, AdminArticleDetailView = admin_crud_views(
+    queryset=Article.objects.order_by("-published_at", "-created_at"),
+    serializer=ArticleAdminSerializer,
+    label="Article",
+    filterset_fields=["is_active"],
+    search_fields=["title", "excerpt"],
+)

@@ -53,7 +53,14 @@ Host github-fe
   IdentityFile $SSH_DIR/deploy_fe
   IdentitiesOnly yes
 SSHCONF
-sudo -u "$APP_USER" bash -c "ssh-keyscan -q github.com >> $SSH_DIR/known_hosts 2>/dev/null; sort -u -o $SSH_DIR/known_hosts $SSH_DIR/known_hosts"
+chmod 600 "$SSH_DIR/config"
+# Trust GitHub's host keys (retry: the network can take a moment on a fresh VM).
+for attempt in 1 2 3 4 5; do
+  sudo -u "$APP_USER" bash -c "ssh-keyscan -t ed25519,rsa,ecdsa github.com > $SSH_DIR/known_hosts 2>/dev/null"
+  [ -s "$SSH_DIR/known_hosts" ] && break
+  sleep 3
+done
+[ -s "$SSH_DIR/known_hosts" ] || { echo "Could not fetch GitHub's host keys — check outbound internet (Cloud NAT)"; exit 1; }
 
 echo "==> Code"
 clone() {  # $1 = repo url, $2 = folder, $3 = key name

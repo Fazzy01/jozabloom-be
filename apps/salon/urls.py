@@ -2,6 +2,11 @@ from django.urls import path
 
 from apps.salon.views import (
     AdminBookingListView,
+    AdminBookingStatusView,
+    AdminHairSubcategoryDetailView,
+    AdminHairSubcategoryListView,
+    AdminProfessionalDetailView,
+    AdminProfessionalListView,
     AdminPriceListItemDetailView,
     AdminPriceListItemListCreateView,
     AdminServiceCategoryDetailView,
@@ -24,4 +29,9 @@ urlpatterns = [
     path("admin/categories/<int:pk>/", AdminServiceCategoryDetailView.as_view()),
     path("admin/price-list/", AdminPriceListItemListCreateView.as_view()),
     path("admin/price-list/<int:pk>/", AdminPriceListItemDetailView.as_view()),
+    path("admin/bookings/<int:pk>/", AdminBookingStatusView.as_view()),
+    path("admin/professionals/", AdminProfessionalListView.as_view()),
+    path("admin/hair-subcategories/", AdminHairSubcategoryListView.as_view()),
+    path("admin/hair-subcategories/<int:pk>/", AdminHairSubcategoryDetailView.as_view()),
+    path("admin/professionals/<int:pk>/", AdminProfessionalDetailView.as_view()),
 ]

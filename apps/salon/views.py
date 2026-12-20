@@ -1,3 +1,4 @@
+from services.utils.admin_crud import admin_crud_views
 from rest_framework import status
 
 from apps.salon.action import (
@@ -7,7 +8,7 @@ from apps.salon.action import (
     update_price_list_item,
     update_service_category,
 )
-from apps.salon.models import PriceListItem, ServiceCategory
+from apps.salon.models import Booking, HairSubcategory, PriceListItem, Professional, ServiceCategory
 from apps.salon.selector import (
     filter_bookings,
     filter_hair_subcategories,
@@ -19,6 +20,9 @@ from apps.salon.serializer import (
     BookingAdminSerializer,
     BookingCreateSerializer,
     BookingSerializer,
+    BookingStatusUpdateSerializer,
+    HairSubcategoryAdminSerializer,
+    ProfessionalAdminSerializer,
     HairSubcategorySerializer,
     PriceListItemAdminSerializer,
     PriceListItemCreateSerializer,
@@ -177,3 +181,38 @@ class AdminPriceListItemDetailView(SuperAdminGenericAPIView):
 
     def delete_instance(self, instance):
         delete_price_list_item(instance)
+
+
+AdminProfessionalListView, AdminProfessionalDetailView = admin_crud_views(
+    queryset=Professional.objects.order_by("order", "name"),
+    serializer=ProfessionalAdminSerializer,
+    label="Professional",
+    filterset_fields=["is_active"],
+    search_fields=["name", "role"],
+)
+
+
+class AdminBookingStatusView(SuperAdminGenericAPIView):
+    """Admin confirms, completes or cancels a booking."""
+
+    serializer_class = BookingStatusUpdateSerializer
+
+    def get_queryset(self):
+        return Booking.objects.all()
+
+    def patch(self, request, *args, **kwargs):
+        booking = self.get_object()
+        booking.status = self.validate_serializer_data(self.serializer_class)["status"]
+        booking.save(update_fields=["status", "updated_at"])
+        return self.generic_response(
+            {"message": f"Booking marked as {booking.status}", "booking": BookingAdminSerializer(booking).data}
+        )
+
+
+AdminHairSubcategoryListView, AdminHairSubcategoryDetailView = admin_crud_views(
+    queryset=HairSubcategory.objects.order_by("order", "name"),
+    serializer=HairSubcategoryAdminSerializer,
+    label="Hair specialism",
+    filterset_fields=["is_active"],
+    search_fields=["name"],
+)

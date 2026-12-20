@@ -141,3 +141,26 @@ class OrderAdminSerializer(serializers.ModelSerializer):
             "items",
             "created_at",
         ]
+
+
+class CategoryAdminSerializer(serializers.ModelSerializer):
+    product_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Category
+        fields = ["id", "name", "slug", "order", "is_active", "product_count"]
+        extra_kwargs = {"slug": {"required": False}}
+
+    def get_product_count(self, obj):
+        return obj.products.count()
+
+    def validate(self, attrs):
+        from services.utils.admin_crud import unique_slug
+
+        if not self.instance and not attrs.get("slug"):
+            attrs["slug"] = unique_slug(Category, attrs.get("name", ""), max_length=140, fallback="category")
+        return attrs
+
+
+class OrderStatusUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["fulfilled", "cancelled"])

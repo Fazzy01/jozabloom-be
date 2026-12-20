@@ -89,3 +89,14 @@ class EnrolmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Enrolment
         fields = ["code", "course", "full_name", "email", "phone", "created_at"]
+
+
+class EducatorAdminSerializer(serializers.ModelSerializer):
+    course_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Educator
+        fields = ["id", "name", "speciality", "image", "bio", "order", "is_active", "course_count"]
+
+    def get_course_count(self, obj):
+        return obj.courses.count()
