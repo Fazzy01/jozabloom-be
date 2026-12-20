@@ -103,7 +103,9 @@ def create_order(*, reference, amount, return_url, cancel_url, description="JOZA
                 "experience_context": {
                     "brand_name": "JOZA Bloom",
                     "locale": "en-GB",
-                    "landing_page": "LOGIN",
+                    # Open on the debit/credit card form so customers can pay without a PayPal
+                    # account; those who have one can still log in from the same page.
+                    "landing_page": "GUEST_CHECKOUT",
                     # Shipping address is collected on our own checkout form.
                     "shipping_preference": "NO_SHIPPING",
                     "user_action": "PAY_NOW",
