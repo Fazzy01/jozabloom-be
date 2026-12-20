@@ -4,6 +4,7 @@ import logging
 import django_filters
 from django.conf import settings
 from rest_framework import status
+from rest_framework.response import Response
 
 from apps.shop.action import (
     confirm_order_payment,
@@ -125,8 +126,22 @@ class AdminProductDetailView(SuperAdminGenericAPIView):
             {"message": "Product updated successfully", "product": ProductAdminSerializer(product).data}
         )
 
-    def delete_instance(self, instance):
-        delete_product(instance)
+    def destroy(self, request, *args, **kwargs):
+        product = self.get_object()
+        if product.order_items.exists():
+            # Past orders must keep pointing at the product, so it can't be removed outright.
+            # Take it off the shop instead.
+            product.is_active = False
+            product.save(update_fields=["is_active", "updated_at"])
+            return self.generic_response(
+                {
+                    "deactivated": True,
+                    "message": "This product has past orders, so it has been hidden from the shop "
+                    "instead of deleted. Its order history is kept.",
+                }
+            )
+        delete_product(product)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class OrderCreateView(BaseNoAuthViewSet):

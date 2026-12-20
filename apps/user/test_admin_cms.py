@@ -290,3 +290,19 @@ def test_cleanup_command_removes_only_unused_old_uploads(admin, settings):
 
     call_command("cleanup_uploads", min_age_hours=0, stdout=io.StringIO())
     assert _stored(used, settings) and not _stored(unused, settings)
+
+
+def test_deleting_a_product_with_orders_hides_it_instead(admin):
+    category = Category.objects.create(name="Hair", slug="hair")
+    sold = Product.objects.create(name="Wig", slug="wig", category=category, price=Decimal("10"))
+    unsold = Product.objects.create(name="Comb", slug="comb", category=category, price=Decimal("2"))
+    order = Order.objects.create(customer_name="A", customer_email="a@example.com", subtotal=10, total=10)
+    order.items.create(product=sold, quantity=1, unit_price=Decimal("10"))
+
+    r = admin.delete(f"{API}/shop/admin/products/{sold.pk}/")
+    assert r.status_code == 200 and r.data["deactivated"] is True
+    sold.refresh_from_db()
+    assert sold.is_active is False
+
+    assert admin.delete(f"{API}/shop/admin/products/{unsold.pk}/").status_code == 204
+    assert not Product.objects.filter(pk=unsold.pk).exists()
